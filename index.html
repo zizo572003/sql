@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Pro SQL Mobile</title>
+    <link rel="manifest" href="manifest.json">
+    <style>
+        /* نظام الألوان الاحترافي القديم كما طلبته */
+        :root {
+            --bg-main: #0b0f19;
+            --bg-card: #151d30;
+            --text-main: #ffffff;
+            --text-muted: #8fa0c2;
+            --accent: #38bdf8;
+            --status-ok: #4ade80;
+            --status-err: #f87171;
+            --border: rgba(255, 255, 255, 0.08);
+            --shadow: rgba(0, 0, 0, 0.4);
+        }
+
+        body.light-mode {
+            --bg-main: #f8fafc;
+            --bg-card: #ffffff;
+            --text-main: #0f172a;
+            --text-muted: #64748b;
+            --accent: #0284c7;
+            --status-ok: #16a34a;
+            --status-err: #dc2626;
+            --border: rgba(0, 0, 0, 0.08);
+        }
+
+        body {
+            margin: 0;
+            height: 100vh; /* يملأ الشاشة بالكامل */
+            /* حماية المساحات الآمنة للكاميرا وشريط التنقل السفلي */
+            padding: env(safe-area-inset-top, 15px) 16px env(safe-area-inset-bottom, 15px) 16px;
+            background-color: var(--bg-main);
+            color: var(--text-main);
+            font-family: Arial, sans-serif;
+            font-weight: bold;
+            display: flex;
+            flex-direction: column;
+            box-sizing: border-box;
+            transition: background-color 0.3s, color 0.3s;
+        }
+
+        /* الشريط العلوي */
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 5px 0 15px 0;
+        }
+
+        .header h1 {
+            margin: 0;
+            font-size: 20px;
+            color: var(--accent);
+        }
+
+        .header-actions {
+            display: flex;
+            gap: 10px;
+        }
+
+        .btn-circle {
+            background-color: var(--bg-card);
+            color: var(--text-main);
+            border: 2px solid var(--border);
+            padding: 10px 14px;
+            font-weight: bold;
+            font-size: 16px;
+            border-radius: 12px;
+            cursor: pointer;
+        }
+
+        /* زر التشغيل (المثلث) */
+        .btn-run {
+            background-color: #3f4768; 
+            color: var(--accent);
+            border: 2px solid var(--border);
+        }
+
+        .btn-run:active { background-color: var(--status-ok); color: #000; }
+
+        /* محرر الأكواد - يتمدد للأسفل */
+        textarea {
+            width: 100%;
+            flex-grow: 1; /* التمدد الديناميكي للمساحة الفارغة */
+            min-height: 150px;
+            background-color: var(--bg-card);
+            color: var(--text-main);
+            border: 2px solid var(--border);
+            padding: 16px;
+            font-size: 16px;
+            font-weight: bold;
+            font-family: monospace;
+            border-radius: 16px;
+            box-sizing: border-box;
+            resize: vertical;
+            margin-bottom: 15px;
+        }
+
+        textarea:focus { outline: none; border-color: var(--accent); }
+
+        /* لوحة النتائج */
+        .output-panel {
+            height: 40%; /* مساحة ثابتة للنتائج في الأسفل */
+            background-color: var(--bg-card);
+            border: 2px solid var(--border);
+            border-radius: 16px;
+            padding: 16px;
+            overflow-y: auto;
+            position: relative;
+        }
+
+        /* رأس لوحة النتائج وزر الحذف */
+        .output-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 12px;
+        }
+
+        .clear-btn {
+            background: none;
+            border: none;
+            color: var(--status-err);
+            font-size: 22px;
+            cursor: pointer;
+            padding: 0;
+        }
+
+        .status-badge {
+            display: inline-block;
+            padding: 6px 12px;
+            border-radius: 8px;
+            font-size: 14px;
+            background-color: rgba(255, 255, 255, 0.05);
+        }
+        .success { color: var(--status-ok); }
+        .error { color: var(--status-err); }
+
+        /* الجداول */
+        .table-wrapper {
+            overflow-x: auto;
+            border-radius: 12px;
+            border: 1px solid var(--border);
+            margin-top: 8px;
+        }
+
+        table { border-collapse: collapse; width: 100%; font-size: 14px; }
+        th, td { padding: 12px; text-align: left; border-bottom: 1px solid var(--border); }
+        th { background-color: rgba(0, 0, 0, 0.2); color: var(--accent); }
+
+        /* القائمة العلوية الثابتة */
+        .modal-overlay {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background-color: rgba(0, 0, 0, 0.7);
+            z-index: 99;
+            display: none;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .modal-overlay.active { display: flex; }
+
+        .modal-content {
+            background-color: var(--bg-card);
+            width: 90%;
+            max-height: 80vh;
+            border-radius: 16px;
+            padding: 20px;
+            overflow-y: auto;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            border: 2px solid var(--border);
+            margin-top: env(safe-area-inset-top, 20px); 
+        }
+
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            border-bottom: 2px solid var(--border);
+            padding-bottom: 10px;
+        }
+
+        .modal-header h3 { margin: 0; color: var(--text-main); }
+        .close-btn { background: none; border: none; color: var(--status-err); font-size: 22px; cursor: pointer; font-weight: bold; }
+
+        /* شبكة الأزرار (عمودين لتوفير المساحة) */
+        .grid-menu { 
+            display: grid; 
+            grid-template-columns: 1fr 1fr; 
+            gap: 10px; 
+        }
+        
+        .menu-item {
+            background-color: var(--bg-main);
+            color: var(--text-main);
+            border: 2px solid var(--border);
+            padding: 12px;
+            font-weight: bold;
+            font-size: 13px;
+            border-radius: 12px;
+            text-align: center;
+            cursor: pointer;
+        }
+        .menu-item:active { border-color: var(--accent); }
+
+    </style>
+    
+    <script src="alasql.min.js" onerror="this.src='https://cdn.jsdelivr.net/npm/alasql@4'"></script>
+
+</head>
+<body>
+
+    <div class="header">
+        <h1>SQL Studio</h1>
+        <div class="header-actions">
+            <button id="runBtn" class="btn-circle btn-run" onclick="executeSQL()">▶</button>
+            <button class="btn-circle" onclick="toggleTheme()">🌓</button>
+            <button class="btn-circle" onclick="toggleMenu()">☰ Menu</button>
+        </div>
+    </div>
+
+    <textarea id="sqlInput" placeholder="Write SQL query..."></textarea>
+    
+    <div class="output-panel" id="outputArea">
+        <div class="output-header">
+            <div id="statusMsg" class="status-badge success">Engine ready & Data Saved!</div>
+            <button class="clear-btn" onclick="clearConsole()" aria-label="Clear Console">🗑</button>
+        </div>
+        <div id="tableContainer"></div>
+    </div>
+
+    <div class="modal-overlay" id="modalOverlay">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>SQL Templates</h3>
+                <button class="close-btn" onclick="toggleMenu()">✕</button>
+            </div>
+            <div class="grid-menu">
+                <button class="menu-item" onclick="loadTemplate('create')">CREATE TABLE</button>
+                <button class="menu-item" onclick="loadTemplate('pk')">PRIMARY KEY</button>
+                <button class="menu-item" onclick="loadTemplate('fk')">FOREIGN KEY</button>
+                <button class="menu-item" onclick="loadTemplate('join')">JOIN TABLES</button>
+                <button class="menu-item" onclick="loadTemplate('insert')">INSERT INTO</button>
+                <button class="menu-item" onclick="loadTemplate('select')">SELECT ALL</button>
+                <button class="menu-item" onclick="loadTemplate('where')">WHERE CLAUSE</button>
+                <button class="menu-item" onclick="loadTemplate('update')">UPDATE DATA</button>
+                <button class="menu-item" onclick="loadTemplate('delete')">DELETE ROW</button>
+                <button class="menu-item" onclick="loadTemplate('alter')">ALTER TABLE</button>
+                <button class="menu-item" onclick="loadTemplate('drop')">DROP TABLE</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const sqlInput = document.getElementById('sqlInput');
+        const statusMsg = document.getElementById('statusMsg');
+        const tableContainer = document.getElementById('tableContainer');
+        const modalOverlay = document.getElementById('modalOverlay');
+
+        // قوالب الأوامر الشاملة
+        const sqlTemplates = {
+            create: `CREATE TABLE students (\n    id INT,\n    name STRING,\n    age INT\n);`,
+            pk: `CREATE TABLE departments (\n    dept_id INT PRIMARY KEY,\n    dept_name STRING\n);`,
+            fk: `CREATE TABLE employees (\n    emp_id INT PRIMARY KEY,\n    name STRING,\n    dept_id INT,\n    FOREIGN KEY (dept_id) REFERENCES departments(dept_id)\n);`,
+            join: `SELECT employees.name, departments.dept_name \nFROM employees \nJOIN departments ON employees.dept_id = departments.dept_id;`,
+            insert: `INSERT INTO students VALUES \n(1, 'Ali', 20),\n(2, 'Sara', 22);`,
+            select: `SELECT * FROM students;`,
+            where: `SELECT * FROM students \nWHERE age > 20;`,
+            update: `UPDATE students \nSET age = 23 \nWHERE name = 'Ali';`,
+            delete: `DELETE FROM students \nWHERE name = 'Sara';`,
+            alter: `ALTER TABLE students \nADD COLUMN grade STRING;`,
+            drop: `DROP TABLE students;`
+        };
+
+        // تهيئة قاعدة البيانات المحلية الدائمة
+        function initDatabase() {
+            try {
+                // إنشاء قاعدة بيانات في الـ LocalStorage إذا لم تكن موجودة
+                alasql('CREATE LOCALSTORAGE DATABASE IF NOT EXISTS offlineDB');
+                alasql('ATTACH LOCALSTORAGE DATABASE offlineDB');
+                alasql('USE offlineDB');
+                statusMsg.className = "status-badge success";
+                statusMsg.innerText = "Database Attached (Persistent Storage)";
+            } catch (err) {
+                statusMsg.className = "status-badge error";
+                statusMsg.innerText = "Storage Error: " + err.message;
+            }
+        }
+
+        // تبديل الثيم
+        function toggleTheme() {
+            document.body.classList.toggle('light-mode');
+        }
+
+        // فتح وإغلاق القائمة
+        function toggleMenu() {
+            modalOverlay.classList.toggle('active');
+        }
+
+        // مسح الكونسول
+        function clearConsole() {
+            tableContainer.innerHTML = "";
+            statusMsg.className = "status-badge";
+            statusMsg.innerText = "Console Cleared.";
+        }
+
+        // تحميل كود القالب
+        function loadTemplate(type) {
+            if (sqlTemplates[type]) {
+                sqlInput.value = sqlTemplates[type];
+                toggleMenu();
+                sqlInput.focus();
+            }
+        }
+
+        // تنفيذ الكود
+        function executeSQL() {
+            const sqlText = sqlInput.value.trim();
+            if (!sqlText) return;
+
+            statusMsg.className = "status-badge";
+            statusMsg.innerText = "Running...";
+            tableContainer.innerHTML = "";
+
+            try {
+                // تقسيم الأوامر لتنفيذها بالتتابع
+                const queries = sqlText.split(';').filter(q => q.trim().length > 0);
+                let lastResult = null;
+
+                queries.forEach(query => {
+                    lastResult = alasql(query);
+                });
+                
+                if (Array.isArray(lastResult) && lastResult.length > 0) {
+                    tableContainer.appendChild(createTable(lastResult));
+                    statusMsg.className = "status-badge success";
+                    statusMsg.innerText = "Query Success (Data Saved).";
+                } else {
+                    statusMsg.className = "status-badge success";
+                    statusMsg.innerText = "Statement Executed (Data Saved).";
+                }
+            } catch (err) {
+                statusMsg.className = "status-badge error";
+                statusMsg.innerText = "Error: " + err.message;
+            }
+        }
+
+        // رسم الجدول
+        function createTable(data) {
+            const wrapper = document.createElement('div');
+            wrapper.className = 'table-wrapper';
+
+            const table = document.createElement('table');
+            const thead = table.createTHead();
+            const headerRow = thead.insertRow();
+            
+            const columns = Object.keys(data[0]);
+            columns.forEach(col => {
+                const th = document.createElement('th');
+                th.textContent = col;
+                headerRow.appendChild(th);
+            });
+
+            const tbody = table.createTBody();
+            data.forEach(row => {
+                const tr = tbody.insertRow();
+                columns.forEach(col => {
+                    const td = tr.insertCell();
+                    td.textContent = row[col] !== undefined ? row[col] : 'NULL';
+                });
+            });
+
+            wrapper.appendChild(table);
+            return wrapper;
+        }
+
+        // إغلاق القائمة عند النقر خارجها
+        modalOverlay.addEventListener('click', function(e) {
+            if (e.target === modalOverlay) {
+                toggleMenu();
+            }
+        });
+
+        // تشغيل التهيئة عند بدء التحميل
+        window.onload = initDatabase;
+
+    </script>
+    <script>
+  // 1. تسجيل السيرفس وركر لضمان العمل بدون إنترنت والتثبيت
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('sw.js')
+        .then(reg => console.log('Service Worker Registered!', reg))
+        .catch(err => console.log('Service Worker Error:', err));
+    });
+  }
+
+  // 2. آلية الحفظ التلقائي (Auto-Save) للبيانات والأكواد
+  // افتراضاً لو كان لديك عنصر textarea لكتابة استعلامات SQL باسم id="sql-editor"
+  const editor = document.getElementById('sql-editor'); 
+
+  if (editor) {
+    // استرجاع البيانات المحفوظة تلقائياً عند تحميل الصفحة
+    const savedCode = localStorage.getItem('sql_studio_autosave');
+    if (savedCode) {
+      editor.value = savedCode;
+    }
+
+    // حفظ البيانات تلقائياً أثناء الكتابة (Debounce بسيط للحفاظ على الأداء)
+    let timeout;
+    editor.addEventListener('input', () => {
+      clearTimeout(timeout);
+      timeout = setTimeout(() => {
+        localStorage.setItem('sql_studio_autosave', editor.value);
+        console.log('تم الحفظ تلقائياً...');
+      }, 500); // يحفظ بعد نصف ثانية من توقف الكتابة
+    });
+  }
+</script>
+
+</body>
+</html>
